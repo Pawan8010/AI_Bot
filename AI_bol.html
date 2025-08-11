@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple AI Document Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        #chat-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-container::-webkit-scrollbar-track {
+            background: #f7fafc; 
+        }
+        #chat-container::-webkit-scrollbar-thumb {
+            background: #cbd5e0; 
+            border-radius: 3px;
+        }
+        #chat-container::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0; 
+        }
+        .chat-bubble {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: 20px;
+            word-wrap: break-word;
+            position: relative;
+        }
+        .user-bubble {
+            background-color: #4f46e5; 
+            color: #ffffff;
+            align-self: flex-end;
+            border-bottom-right-radius: 5px;
+        }
+        .bot-bubble {
+            background-color: #e5e7eb; 
+            color: #1f2937; 
+            align-self: flex-start;
+            border-bottom-left-radius: 5px;
+        }
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .typing-indicator span {
+            height: 8px;
+            width: 8px;
+            background-color: #a0aec0;
+            border-radius: 50%;
+            display: inline-block;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-indicator .bounce1 {
+            animation-delay: -0.32s;
+        }
+        .typing-indicator .bounce2 {
+            animation-delay: -0.16s;
+        }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1.0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="w-full max-w-3xl mx-auto bg-white rounded-2xl shadow-2xl flex flex-col h-[95vh] max-h-[900px]">
+       
+        <header class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-t-2xl shadow-lg flex justify-between items-center">
+            <div class="flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="m15 5 3 3"/></svg>
+                <h1 class="text-xl font-bold">Simple AI Assistant</h1>
+            </div>
+            <button id="clear-chat-btn" title="Clear Chat" class="p-2 rounded-full hover:bg-white/20 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            </button>
+        </header>
+
+        
+        <div id="chat-container" class="flex-1 p-6 overflow-y-auto flex flex-col gap-5">
+        </div>
+
+        
+        <div id="typing-indicator-container" class="hidden p-6 pt-0">
+             <div class="chat-bubble bot-bubble">
+                <div class="typing-indicator">
+                    <span class="bounce1"></span>
+                    <span class="bounce2"></span>
+                    <span class="bounce3"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="error-message" class="hidden p-4 m-4 bg-red-100 text-red-800 rounded-lg text-center font-medium"></div>
+
+        <div class="p-4 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+            <div class="flex items-center gap-4">
+                <input type="file" id="file-input" class="hidden" accept="application/pdf,image/*">
+                <button id="upload-button" title="Upload File" class="p-3 bg-gray-200 hover:bg-gray-300 rounded-full transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-600"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                </button>
+                <input type="text" id="chat-input" placeholder="Ask a follow-up question..." class="flex-1 w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow" disabled>
+                <button id="send-button" class="p-3 bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors shadow-md" disabled>
+                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+       
+        const fileInput = document.getElementById('file-input');
+        const uploadButton = document.getElementById('upload-button');
+        const chatInput = document.getElementById('chat-input');
+        const sendButton = document.getElementById('send-button');
+        const chatContainer = document.getElementById('chat-container');
+        const typingIndicator = document.getElementById('typing-indicator-container');
+        const errorMessage = document.getElementById('error-message');
+        const clearChatBtn = document.getElementById('clear-chat-btn');
+
+      
+        let chatHistory = [];
+        let documentContext = { type: null, content: null, mimeType: null };
+
+       
+        const init = () => {
+            if (window.pdfjsLib) {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+            }
+            uploadButton.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', handleFileSelect);
+            sendButton.addEventListener('click', handleSendMessage);
+            chatInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                }
+            });
+            clearChatBtn.addEventListener('click', resetChat);
+            resetChat(true); 
+        };
+
+
+        function resetChat(isInitialLoad = false) {
+            chatHistory = [];
+            documentContext = { type: null, content: null, mimeType: null };
+            chatContainer.innerHTML = '';
+            
+            if (isInitialLoad) {
+                displayBotMessage("Hello! I'm your AI assistant. You can ask me anything, or upload a document to discuss its content.");
+                chatInput.disabled = false;
+                sendButton.disabled = false;
+                chatInput.placeholder = "Ask me anything...";
+            } else {
+                 displayBotMessage("Hello! Please upload a PDF or an image file to begin.");
+                 chatInput.disabled = true;
+                 sendButton.disabled = true;
+                 chatInput.placeholder = "Upload a file to start";
+            }
+            
+            chatInput.value = '';
+            errorMessage.classList.add('hidden');
+        }
+
+        async function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+                showError('Unsupported file type. Please upload an image or a PDF.');
+                return;
+            }
+
+            chatHistory = [];
+            documentContext = { type: null, content: null, mimeType: null };
+            chatContainer.innerHTML = '';
+            errorMessage.classList.add('hidden');
+            
+            setLoading(true);
+
+            try {
+                let userMessageContent = `File uploaded: <strong>${file.name}</strong>`;
+                let initialPrompt;
+
+                if (file.type.startsWith('image/')) {
+                    const base64Data = await fileToBase64(file);
+                    documentContext = { type: 'image', content: base64Data, mimeType: file.type };
+                    userMessageContent += `<br><img src="data:${file.type};base64,${base64Data}" class="mt-2 rounded-lg max-w-xs max-h-48" alt="Image preview">`;
+                    initialPrompt = "Analyze this image and provide a concise summary of its content.";
+                } else if (file.type === 'application/pdf') {
+                    const text = await extractTextFromPdf(file);
+                    if (!text.trim()) {
+                       throw new Error("Could not extract text from the PDF. It might be image-based or empty.");
+                    }
+                    documentContext = { type: 'text', content: text };
+                    initialPrompt = `Please provide a concise summary of the following text extracted from a PDF.`;
+                }
+                
+                displayUserMessage(userMessageContent);
+                await processMessage(initialPrompt, true);
+                
+                chatInput.disabled = false;
+                sendButton.disabled = false;
+                chatInput.placeholder = "Ask a follow-up question...";
+                chatInput.focus();
+
+            } catch (error) {
+                console.error('Processing Error:', error);
+                showError(error.message || 'An unexpected error occurred.');
+                resetChat(); 
+            } finally {
+                setLoading(false);
+                fileInput.value = '';
+            }
+        }
+
+        async function handleSendMessage() {
+            const userText = chatInput.value.trim();
+            if (!userText || sendButton.disabled) return;
+            
+            displayUserMessage(userText);
+            chatInput.value = '';
+            setLoading(true);
+
+            await processMessage(userText);
+            
+            setLoading(false);
+            chatInput.focus();
+        }
+        
+        async function processMessage(text, isInitialSummary = false) {
+             chatHistory.push({ role: "user", parts: [{ text }] });
+            
+            try {
+                const responseText = await getApiResponse(isInitialSummary);
+                chatHistory.push({ role: "model", parts: [{ text: responseText }] });
+                displayBotMessage(responseText);
+            } catch (error) {
+                console.error('API Error:', error);
+                showError(error.message || 'Failed to get a response from the AI.');
+            }
+        }
+        
+       
+        async function getApiResponse(isInitialSummary = false) {
+            const apiKey = "AIzaSyARqig78V8BkI4e98ReFxSb0s4M-Xb7gB4"; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            
+            let contents = [];
+            let systemInstructionText = "You are a helpful AI assistant.";
+
+           
+            if (documentContext.type) {
+                systemInstructionText = "You are an AI assistant focused on the provided document. The user has uploaded a document. Your first task was to summarize it. Now, answer their follow-up questions based on that document context.";
+
+                if (isInitialSummary) {
+                    let initialParts = [{ text: chatHistory[0].parts[0].text }];
+                    if (documentContext.type === 'image') {
+                        initialParts.push({ inlineData: { mimeType: documentContext.mimeType, data: documentContext.content } });
+                    }
+                    contents.push({ role: "user", parts: initialParts });
+                } 
+                else {
+                    let firstTurnParts = [];
+                    if (documentContext.type === 'image') {
+                        firstTurnParts = [{text: 'This is the image context for the conversation:'}, { inlineData: { mimeType: documentContext.mimeType, data: documentContext.content } }];
+                    } else {
+                        firstTurnParts = [{text: `This is the text context for the conversation:\n${documentContext.content}`}];
+                    }
+                    contents = [ {role: 'user', parts: firstTurnParts}, ...chatHistory ];
+                }
+            } 
+            else {
+                contents = chatHistory;
+            }
+            
+            const payload = { 
+                contents, 
+                systemInstruction: { parts: [{ text: systemInstructionText }] },
+                generationConfig: { temperature: 0.5, maxOutputTokens: 2048 } 
+            };
+            
+            const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (!response.ok) {
+                const errorBody = await response.text();
+                throw new Error(`API Error: ${response.status} ${response.statusText}. Details: ${errorBody}`);
+            }
+            const result = await response.json();
+            if (result.candidates && result.candidates[0].content.parts.length > 0) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                throw new Error(result.promptFeedback?.blockReason || 'The model returned an empty response.');
+            }
+        }
+
+  
+
+        async function extractTextFromPdf(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                fullText += textContent.items.map(item => item.str).join(' ') + '\n\n';
+            }
+            return fullText;
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = error => reject(error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function setLoading(isLoading) {
+            chatInput.disabled = isLoading;
+            sendButton.disabled = isLoading;
+            uploadButton.disabled = isLoading;
+            if (isLoading) {
+                typingIndicator.classList.remove('hidden');
+                uploadButton.classList.add('opacity-50');
+                sendButton.classList.add('opacity-50');
+            } else {
+                typingIndicator.classList.add('hidden');
+                uploadButton.classList.remove('opacity-50');
+                sendButton.classList.remove('opacity-50');
+            }
+        }
+
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+        }
+        
+        function displayUserMessage(htmlContent) {
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble user-bubble';
+            bubble.innerHTML = htmlContent;
+            chatContainer.appendChild(bubble);
+            scrollToBottom();
+        }
+
+        function displayBotMessage(text) {
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble bot-bubble';
+            const textContent = document.createElement('span');
+            textContent.innerHTML = text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            bubble.appendChild(textContent);
+            chatContainer.appendChild(bubble);
+            scrollToBottom();
+        }
+        
+        function scrollToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+     
+        init();
+    </script>
+</body>
+</html>
